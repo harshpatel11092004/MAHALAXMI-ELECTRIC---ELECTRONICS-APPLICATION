@@ -1,0 +1,61 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "1. Ensure MongoDB (ReplicaSet)",
+			"type": "shell",
+			"command": "node scratch/ensure_mongo.js",
+			"options": {
+				"cwd": "${workspaceFolder}/backend"
+			},
+			"problemMatcher": [],
+			"presentation": {
+				"reveal": "always",
+				"panel": "new",
+				"group": "servers"
+			}
+		},
+		{
+			"label": "2. Start Backend API (Port 3001)",
+			"type": "shell",
+			"command": "node dist/src/main",
+			"options": {
+				"cwd": "${workspaceFolder}/backend"
+			},
+			"problemMatcher": [],
+			"isBackground": true,
+			"presentation": {
+				"reveal": "always",
+				"panel": "new",
+				"group": "servers"
+			}
+		},
+		{
+			"label": "3. Start Frontend Web (Port 3000)",
+			"type": "npm",
+			"script": "dev",
+			"path": "frontend",
+			"problemMatcher": [],
+			"isBackground": true,
+			"presentation": {
+				"reveal": "always",
+				"panel": "new",
+				"group": "servers"
+			}
+		},
+		{
+			"label": "Run Full Application",
+			"dependsOn": [
+				"1. Ensure MongoDB (ReplicaSet)",
+				"2. Start Backend API (Port 3001)",
+				"3. Start Frontend Web (Port 3000)"
+			],
+			"dependsOrder": "sequence",
+			"problemMatcher": [],
+			"group": {
+				"kind": "build",
+				"isDefault": true
+			}
+		}
+	]
+}

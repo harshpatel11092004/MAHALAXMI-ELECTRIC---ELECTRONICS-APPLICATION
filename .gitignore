@@ -1,0 +1,40 @@
+﻿# Node modules
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+electron/node_modules/
+
+# Build outputs
+backend/dist/
+frontend/.next/
+dist-electron/
+release/
+out/
+
+# MongoDB data - NEVER commit database files
+backend/scratch/
+backend/data/
+backend/data_db/
+
+# Nested project copy
+mahalaxmi/
+
+# Environment files with secrets
+backend/.env
+frontend/.env.local
+.env.local
+
+# Large binaries
+electron/assets/mongodb/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+
+# TypeScript build info
+*.tsbuildinfo

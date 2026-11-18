@@ -1,0 +1,402 @@
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  ACCOUNTANT
+}
+
+model User {
+  id              String         @id @default(auto()) @map("_id") @db.ObjectId
+  name            String
+  email           String         @unique
+  phone           String?
+  passwordHash    String
+  role            Role           @default(STAFF)
+  isActive        Boolean        @default(true)
+  isEmailVerified Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  refreshTokens   RefreshToken[]
+  passwordResets  PasswordReset[]
+}
+
+model RefreshToken {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  token     String   @unique
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  isRevoked Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model PasswordReset {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  token     String   @unique
+  userId    String   @db.ObjectId
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model EmailVerification {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  token     String   @unique
+  email     String
+  expiresAt DateTime
+  isUsed    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Customer {
+  id                 String            @id @default(auto()) @map("_id") @db.ObjectId
+  name               String
+  phone              String            @unique
+  gstin              String?
+  address            String?
+  outstandingBalance Float             @default(0)
+  creditLimit        Float?
+  whatsappOptIn      Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  payments           CustomerPayment[]
+  invoices           Invoice[]
+  warrantyClaims     WarrantyClaim[]
+  creditNotes        CreditNote[]
+}
+
+model CustomerPayment {
+  id          String    @id @default(auto()) @map("_id") @db.ObjectId
+  customerId  String?   @db.ObjectId
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  invoiceId   String?   @db.ObjectId
+  invoice     Invoice? @relation(fields: [invoiceId], references: [id])
+  amount      Float
+  paymentMode String?  // mode or JSON split breakdown
+  note        String?
+  recordedBy  String   @db.ObjectId
+  createdAt   DateTime @default(now())
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Module 2 — Inventory / Stock Management & Module 5 — Supplier / Purchase
+// ──────────────────────────────────────────────────────────────────────────────
+
+enum GstRate {
+  GST_0
+  GST_5
+  GST_12
+  GST_18
+  GST_28
+}
+
+enum MovementType {
+  OPENING_STOCK
+  PURCHASE_IN
+  SALE_OUT
+  SALE_RETURN
+  PURCHASE_RETURN
+  ADJUSTMENT
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+model Category {
+  id        String    @id @default(auto()) @map("_id") @db.ObjectId
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  products  Product[]
+}
+
+model Product {
+  id               String   @id @default(auto()) @map("_id") @db.ObjectId
+  name             String
+  categoryId       String?  @db.ObjectId
+  category         Category? @relation(fields: [categoryId], references: [id])
+  brand            String?
+  hsnCode          String?
+  purchaseUnit     String   @default("pcs")
+  sellingUnit      String   @default("pcs")
+  conversionFactor Float    @default(1)
+  purchasePrice    Float    @default(0)
+  sellingPrice     Float    @default(0)
+  gstRate          GstRate  @default(GST_0)
+  currentStock     Float    @default(0)
+  reorderLevel     Float    @default(0)
+  warrantyMonths   Int      @default(0)
+  parentProductId  String?  @db.ObjectId
+  parentProduct    Product? @relation("ProductVariants", fields: [parentProductId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  variants         Product[] @relation("ProductVariants")
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  barcodes      ProductBarcode[]
+  movements     StockMovement[]
+  purchaseItems PurchaseItem[]
+  invoiceItems  InvoiceItem[]
+}
+
+model ProductBarcode {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  productId String   @db.ObjectId
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  barcode   String   @unique
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model StockMovement {
+  id           String       @id @default(auto()) @map("_id") @db.ObjectId
+  productId    String       @db.ObjectId
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type         MovementType
+  qty          Float
+  referenceId  String?
+  movementDate DateTime     @default(now())
+  note         String?
+  createdBy    String       @db.ObjectId
+  createdAt    DateTime     @default(now())
+}
+
+model Supplier {
+  id                 String            @id @default(auto()) @map("_id") @db.ObjectId
+  name               String
+  phone              String            @unique
+  gstin              String?
+  address            String?
+  outstandingPayable Float             @default(0)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  purchases          Purchase[]
+  payments           SupplierPayment[]
+}
+
+model Purchase {
+  id            String        @id @default(auto()) @map("_id") @db.ObjectId
+  supplierId    String        @db.ObjectId
+  supplier      Supplier      @relation(fields: [supplierId], references: [id])
+  purchaseNo    String        @unique
+  date          DateTime      @default(now())
+  invoiceRef    String?
+  total         Float         @default(0)
+  amountPaid    Float         @default(0)
+  paymentStatus PaymentStatus @default(UNPAID)
+  notes         String?
+  createdBy     String        @db.ObjectId
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  items         PurchaseItem[]
+  payments      SupplierPayment[]
+}
+
+model PurchaseItem {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  purchaseId String   @db.ObjectId
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId  String   @db.ObjectId
+  product    Product  @relation(fields: [productId], references: [id])
+  qty        Float
+  rate       Float
+  amount     Float
+  createdAt  DateTime @default(now())
+}
+
+model SupplierPayment {
+  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  supplierId String   @db.ObjectId
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+  purchaseId String?  @db.ObjectId
+  purchase   Purchase? @relation(fields: [purchaseId], references: [id])
+  amount     Float
+  mode       String?  // mode or JSON split breakdown
+  note       String?
+  recordedBy String   @db.ObjectId
+  createdAt  DateTime @default(now())
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Module 3 — Billing / Invoice Generation
+// ──────────────────────────────────────────────────────────────────────────────
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  CREDIT
+}
+
+enum InvoiceType {
+  TAX_INVOICE
+  BILL_OF_SUPPLY
+}
+
+enum WhatsappStatus {
+  NOT_SENT
+  PENDING
+  SENT
+  FAILED
+}
+
+enum InvoiceStatus {
+  ACTIVE
+  PARTIALLY_RETURNED
+  FULLY_RETURNED
+}
+
+model Invoice {
+  id             String         @id @default(auto()) @map("_id") @db.ObjectId
+  invoiceNo      String         @unique
+  invoiceType    InvoiceType    @default(TAX_INVOICE)
+  customerId     String?        @db.ObjectId
+  customer       Customer?      @relation(fields: [customerId], references: [id])
+  customerName   String?        // walk-in customer name snapshot
+  customerPhone  String?        // walk-in customer phone snapshot
+  customerGstin  String?        // snapshot for B2B invoices
+  date           DateTime       @default(now())
+  subtotal       Float          @default(0)
+  discountAmount Float          @default(0)
+  gstAmount      Float          @default(0)
+  cgst           Float          @default(0)
+  sgst           Float          @default(0)
+  igst           Float          @default(0)
+  total          Float          @default(0)
+  amountPaid     Float          @default(0)
+  paymentMode    PaymentMode    @default(CASH)
+  paymentStatus  PaymentStatus  @default(PAID)
+  invoiceStatus  InvoiceStatus  @default(ACTIVE)
+  notes          String?
+  whatsappStatus WhatsappStatus @default(NOT_SENT)
+  createdBy      String         @db.ObjectId
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  items          InvoiceItem[]
+  payments       CustomerPayment[]
+  creditNotes    CreditNote[]
+}
+
+model InvoiceItem {
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  invoiceId         String          @db.ObjectId
+  invoice           Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  productId         String          @db.ObjectId
+  product           Product         @relation(fields: [productId], references: [id])
+  productName       String          // snapshot at time of sale
+  hsnCode           String?         // snapshot
+  qty               Float
+  returnedQty       Float           @default(0)
+  rate              Float
+  gstRate           Float           @default(0)  // numeric % e.g. 18
+  discount          Float           @default(0)  // per-item discount amount
+  amount            Float                        // final line amount after discount+gst
+  warrantyStartDate DateTime?
+  warrantyEndDate   DateTime?
+  serialNumber      String?
+  warrantyStatus    String?         // null = active, "CANCELLED_RETURNED" / "PARTIALLY_CANCELLED"
+  createdAt         DateTime        @default(now())
+
+  warrantyClaims    WarrantyClaim[]
+}
+
+model CreditNote {
+  id            String           @id @default(auto()) @map("_id") @db.ObjectId
+  creditNoteNo  String           @unique
+  invoiceId     String           @db.ObjectId
+  invoice       Invoice          @relation(fields: [invoiceId], references: [id])
+  customerId    String?          @db.ObjectId
+  customer      Customer?        @relation(fields: [customerId], references: [id])
+  date          DateTime         @default(now())
+  subtotal      Float            @default(0)
+  gstAmount     Float            @default(0)
+  total         Float            @default(0)
+  refundMode    String           @default("CASH")
+  note          String?
+  createdBy     String           @db.ObjectId
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  items         CreditNoteItem[]
+}
+
+model CreditNoteItem {
+  id            String     @id @default(auto()) @map("_id") @db.ObjectId
+  creditNoteId  String     @db.ObjectId
+  creditNote    CreditNote @relation(fields: [creditNoteId], references: [id], onDelete: Cascade)
+  invoiceItemId String     @db.ObjectId
+  productId     String     @db.ObjectId
+  productName   String
+  qty           Float
+  rate          Float
+  gstRate       Float      @default(0)
+  discount      Float      @default(0)
+  amount        Float
+  createdAt     DateTime   @default(now())
+}
+
+enum ClaimStatus {
+  OPEN
+  FORWARDED
+  RESOLVED
+  REJECTED
+}
+
+model WarrantyClaim {
+  id               String      @id @default(auto()) @map("_id") @db.ObjectId
+  invoiceItemId    String      @db.ObjectId
+  invoiceItem      InvoiceItem @relation(fields: [invoiceItemId], references: [id])
+  customerId       String?     @db.ObjectId
+  customer         Customer?   @relation(fields: [customerId], references: [id])
+  issueDescription String
+  claimDate        DateTime    @default(now())
+  status           ClaimStatus @default(OPEN)
+  resolutionNote   String?
+  createdBy        String      @db.ObjectId
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+}
+
+// ──────────────────────────────────────────────────────────────────────────────
+// Module 9 — Expense Tracking
+// ──────────────────────────────────────────────────────────────────────────────
+
+enum ExpenseCategory {
+  RENT
+  UTILITIES
+  SALARIES
+  TRANSPORT
+  MISC
+}
+
+model Expense {
+  id             String          @id @default(auto()) @map("_id") @db.ObjectId
+  category       ExpenseCategory @default(MISC)
+  customCategory String?
+  amount         Float
+  date           DateTime        @default(now())
+  note           String?
+  createdBy      String          @db.ObjectId
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+
