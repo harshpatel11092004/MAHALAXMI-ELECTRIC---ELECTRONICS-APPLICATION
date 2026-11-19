@@ -24,8 +24,8 @@
     "artifactName": "${productName} Setup ${version}.${ext}",
     "publish": {
       "provider": "github",
-      "owner": "Harshpatel1131",
-      "repo": "mahalaxmi-billing",
+      "owner": "harshpatel11092004",
+      "repo": "MAHALAXMI-ELECTRIC---ELECTRONICS-APPLICATION",
       "releaseType": "release"
     },
     "win": {

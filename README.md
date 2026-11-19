@@ -2,7 +2,7 @@
 
 > **Mahalaxmi Electric & Electronics** — Complete Billing & Inventory Management System
 
-[![Release](https://img.shields.io/github/v/release/Harshpatel1131/mahalaxmi-billing?label=Latest%20Release)](https://github.com/Harshpatel1131/mahalaxmi-billing/releases/latest)
+[![Release](https://img.shields.io/github/v/release/harshpatel11092004/MAHALAXMI-ELECTRIC---ELECTRONICS-APPLICATION?label=Latest%20Release)](https://github.com/harshpatel11092004/MAHALAXMI-ELECTRIC---ELECTRONICS-APPLICATION/releases/latest)
 [![License](https://img.shields.io/badge/license-Private-red.svg)](#)
 
 ---
@@ -11,7 +11,7 @@
 
 ### For Shop PC — Quick Install
 
-1. Go to the **[Latest Release Page](https://github.com/Harshpatel1131/mahalaxmi-billing/releases/latest)**
+1. Go to the **[Latest Release Page](https://github.com/harshpatel11092004/MAHALAXMI-ELECTRIC---ELECTRONICS-APPLICATION/releases/latest)**
 2. Click **`Mahalaxmi Billing Setup 1.0.0.exe`** to download
 3. Run the installer — click **Next → Install → Finish**
 4. A shortcut **"Mahalaxmi Billing"** will appear on your Desktop
