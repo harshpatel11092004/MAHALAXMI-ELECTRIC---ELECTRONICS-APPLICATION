@@ -25,7 +25,7 @@
     "publish": {
       "provider": "github",
       "owner": "Harshpatel1131",
-      "repo": "MAHALAXMI-ELECTRIC---ELECTRONICS-APPLICATION",
+      "repo": "mahalaxmi-billing",
       "releaseType": "release"
     },
     "win": {
