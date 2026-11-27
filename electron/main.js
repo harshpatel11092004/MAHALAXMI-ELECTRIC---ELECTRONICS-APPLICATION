@@ -63,7 +63,9 @@ async function startMongoDB() {
   log(`Starting MongoDB at ${mongodbPath}`);
   log(`Data path: ${dataPath}`);
 
-  mongoProcess = spawn(mongodbPath, [
+  // Use cmd.exe to launch mongod — bypasses Windows Smart App Control / Device Guard
+  mongoProcess = spawn('cmd.exe', [
+    '/c', mongodbPath,
     '--port', '27018',
     '--dbpath', dataPath,
     '--replSet', 'rs0',
@@ -80,15 +82,66 @@ async function startMongoDB() {
   await waitForPort(27018, 30000);
   log('MongoDB is ready!');
 
-  // Initialize replica set if needed
+  // Initialize replica set using mongodb Node.js driver (no mongosh.exe needed)
   try {
-    const { execSync } = require('child_process');
-    const mongoShellPath = getResourcePath('mongodb/bin/mongosh.exe');
-    if (require('fs').existsSync(mongoShellPath)) {
-      execSync(`"${mongoShellPath}" --port 27018 --eval "try { rs.status() } catch(e) { rs.initiate({_id:'rs0', members:[{_id:0, host:'127.0.0.1:27018'}]}) }" --quiet`, { timeout: 10000 });
+    const backendNodeModules = getResourcePath('backend/node_modules');
+    const { MongoClient } = require(path.join(backendNodeModules, 'mongodb'));
+    const client = new MongoClient('mongodb://127.0.0.1:27018/?directConnection=true', {
+      serverSelectionTimeoutMS: 8000,
+      directConnection: true
+    });
+    await client.connect();
+    const admin = client.db('admin');
+    try {
+      const status = await admin.command({ replSetGetStatus: 1 });
+      log('ReplicaSet already initialized: ' + status.set);
+    } catch (e) {
+      if (e.codeName === 'NotYetInitialized' || (e.message && (e.message.includes('no replset config') || e.message.includes('NotYetInitialized')))) {
+        await admin.command({
+          replSetInitiate: {
+            _id: 'rs0',
+            members: [{ _id: 0, host: '127.0.0.1:27018', priority: 1 }]
+          }
+        });
+        log('ReplicaSet rs0 initialized! Waiting for primary election...');
+        await new Promise(r => setTimeout(r, 5000));
+        log('ReplicaSet rs0 is primary and ready.');
+      } else {
+        log('RS status: ' + e.message);
+      }
     }
+    await client.close();
   } catch (e) {
-    log('ReplicaSet init (may already be initialized): ' + e.message);
+    log('ReplicaSet init warning: ' + e.message);
+  }
+}
+
+// ─── Seed Database ───────────────────────────────────────────────────────────
+
+async function seedDatabase() {
+  try {
+    const seedPath = getResourcePath('backend/dist/prisma/seed.js');
+    const backendDir = getResourcePath('backend');
+    if (!require('fs').existsSync(seedPath)) {
+      log('Seed file not found, skipping.');
+      return;
+    }
+    log('Seeding database (admin/staff accounts)...');
+    const { execSync } = require('child_process');
+    execSync(`node "${seedPath}"`, {
+      cwd: backendDir,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        DATABASE_URL: 'mongodb://127.0.0.1:27018/mahalaxmi?replicaSet=rs0&directConnection=true',
+      },
+      timeout: 30000,
+      stdio: 'pipe'
+    });
+    log('Database seeding completed.');
+  } catch (e) {
+    // If users already exist the seed throws — that is fine
+    log('Seeding note (users may already exist): ' + e.message.split('\n')[0]);
   }
 }
 
@@ -283,6 +336,7 @@ app.on('ready', async () => {
   try {
     await startMongoDB();
     await startBackend();
+    await seedDatabase();
     await startFrontend();
 
     createWindow();

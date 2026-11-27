@@ -2,7 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   // Standalone output for packaging with Electron
-  // output: 'standalone',  // uncomment when building for exe packaging
+  output: 'standalone',
 };
 
 module.exports = nextConfig;
