@@ -32,7 +32,9 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "icon": "electron/assets/icon.ico",
@@ -55,17 +57,26 @@
       {
         "from": "backend/dist",
         "to": "backend/dist",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "backend/node_modules",
         "to": "backend/node_modules",
-        "filter": ["**/*", "!**/.cache/**", "!**/test/**", "!**/tests/**"]
+        "filter": [
+          "**/*",
+          "!**/.cache/**",
+          "!**/test/**",
+          "!**/tests/**"
+        ]
       },
       {
         "from": "backend/prisma",
         "to": "backend/prisma",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "backend/.env.production",
@@ -74,22 +85,30 @@
       {
         "from": "frontend/.next/standalone",
         "to": "frontend/standalone",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "frontend/.next/static",
         "to": "frontend/standalone/.next/static",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "frontend/public",
         "to": "frontend/standalone/public",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "electron/assets/mongodb",
         "to": "mongodb",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "files": [
