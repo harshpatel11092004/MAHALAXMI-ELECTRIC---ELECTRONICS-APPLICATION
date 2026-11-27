@@ -82,35 +82,80 @@ async function startMongoDB() {
   await waitForPort(27018, 30000);
   log('MongoDB is ready!');
 
-  // Initialize replica set using mongodb Node.js driver (no mongosh.exe needed)
+  // Initialize replica set using pure Node.js MongoDB OP_MSG (zero external dependencies)
   try {
-    const backendNodeModules = getResourcePath('backend/node_modules');
-    const { MongoClient } = require(path.join(backendNodeModules, 'mongodb'));
-    const client = new MongoClient('mongodb://127.0.0.1:27018/?directConnection=true', {
-      serverSelectionTimeoutMS: 8000,
-      directConnection: true
-    });
-    await client.connect();
-    const admin = client.db('admin');
-    try {
-      const status = await admin.command({ replSetGetStatus: 1 });
-      log('ReplicaSet already initialized: ' + status.set);
-    } catch (e) {
-      if (e.codeName === 'NotYetInitialized' || (e.message && (e.message.includes('no replset config') || e.message.includes('NotYetInitialized')))) {
-        await admin.command({
-          replSetInitiate: {
-            _id: 'rs0',
-            members: [{ _id: 0, host: '127.0.0.1:27018', priority: 1 }]
+    function encodeBsonDoc(obj) {
+      const parts = [];
+      for (const [k, v] of Object.entries(obj)) {
+        const keyBuf = Buffer.from(k + '\0', 'utf8');
+        if (typeof v === 'string') {
+          const valBuf = Buffer.from(v + '\0', 'utf8');
+          const lenBuf = Buffer.alloc(4);
+          lenBuf.writeInt32LE(valBuf.length, 0);
+          parts.push(Buffer.from([0x02]), keyBuf, lenBuf, valBuf);
+        } else if (typeof v === 'number') {
+          const valBuf = Buffer.alloc(4);
+          valBuf.writeInt32LE(v, 0);
+          parts.push(Buffer.from([0x10]), keyBuf, valBuf);
+        } else if (Array.isArray(v)) {
+          const arrObj = {};
+          v.forEach((item, i) => { arrObj[String(i)] = item; });
+          parts.push(Buffer.from([0x04]), keyBuf, encodeBsonDoc(arrObj));
+        } else if (v && typeof v === 'object') {
+          parts.push(Buffer.from([0x03]), keyBuf, encodeBsonDoc(v));
+        }
+      }
+      const body = Buffer.concat(parts);
+      const total = Buffer.alloc(4);
+      total.writeInt32LE(4 + body.length + 1, 0);
+      return Buffer.concat([total, body, Buffer.from([0x00])]);
+    }
+
+    function sendMongoOpMsg(port, doc) {
+      return new Promise((resolve, reject) => {
+        const bson = encodeBsonDoc(doc);
+        const payload = Buffer.concat([Buffer.alloc(4), Buffer.from([0x00]), bson]);
+        const header = Buffer.alloc(16);
+        header.writeInt32LE(16 + payload.length, 0);
+        header.writeInt32LE(1, 4);
+        header.writeInt32LE(0, 8);
+        header.writeInt32LE(2013, 12);
+        const sock = net.connect(port, '127.0.0.1', () => {
+          sock.write(Buffer.concat([header, payload]));
+        });
+        const chunks = [];
+        sock.on('data', d => {
+          chunks.push(d);
+          const buf = Buffer.concat(chunks);
+          if (buf.length >= 4 && buf.length >= buf.readInt32LE(0)) {
+            sock.destroy();
+            resolve(buf.toString('utf8').replace(/[^\x20-\x7E]/g, ' '));
           }
         });
-        log('ReplicaSet rs0 initialized! Waiting for primary election...');
-        await new Promise(r => setTimeout(r, 5000));
-        log('ReplicaSet rs0 is primary and ready.');
-      } else {
-        log('RS status: ' + e.message);
-      }
+        sock.on('error', reject);
+        sock.setTimeout(5000, () => {
+          sock.destroy();
+          reject(new Error('MongoDB OP_MSG timeout'));
+        });
+      });
     }
-    await client.close();
+
+    const statusResp = await sendMongoOpMsg(27018, { replSetGetStatus: 1, $db: 'admin' });
+    if (statusResp.includes('NotYetInitialized') || statusResp.includes('no replset config')) {
+      log('Initializing ReplicaSet rs0...');
+      await sendMongoOpMsg(27018, {
+        replSetInitiate: {
+          _id: 'rs0',
+          members: [{ _id: 0, host: '127.0.0.1:27018', priority: 1 }]
+        },
+        $db: 'admin'
+      });
+      log('ReplicaSet rs0 initialized! Waiting for primary election...');
+      await new Promise(r => setTimeout(r, 5000));
+      log('ReplicaSet rs0 is primary and ready.');
+    } else {
+      log('ReplicaSet rs0 already initialized.');
+    }
   } catch (e) {
     log('ReplicaSet init warning: ' + e.message);
   }
@@ -122,6 +167,7 @@ async function seedDatabase() {
   try {
     const seedPath = getResourcePath('backend/dist/prisma/seed.js');
     const backendDir = getResourcePath('backend');
+    const backendNodeModules = getResourcePath('backend/node_modules');
     if (!require('fs').existsSync(seedPath)) {
       log('Seed file not found, skipping.');
       return;
@@ -133,6 +179,7 @@ async function seedDatabase() {
       env: {
         ...process.env,
         NODE_ENV: 'production',
+        NODE_PATH: backendNodeModules,
         DATABASE_URL: 'mongodb://127.0.0.1:27018/mahalaxmi?replicaSet=rs0&directConnection=true',
       },
       timeout: 30000,

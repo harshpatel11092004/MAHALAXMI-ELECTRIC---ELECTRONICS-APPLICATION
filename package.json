@@ -1,6 +1,6 @@
 {
   "name": "mahalaxmi-billing",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Mahalaxmi Electric & Electronics - Billing & Inventory Management System",
   "main": "electron/main.js",
   "author": {
